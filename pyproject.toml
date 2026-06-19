@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "google-chat-connector"
+version = "0.1.0"
+description = "A Claude Connector (MCP server) to review and search Google Chat direct messages and spaces."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Google Chat Connector contributors" }]
+keywords = ["claude", "mcp", "google-chat", "connector", "model-context-protocol"]
+dependencies = [
+    "mcp>=1.2.0",
+    "google-api-python-client>=2.120.0",
+    "google-auth>=2.28.0",
+    "google-auth-oauthlib>=1.2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+google-chat-connector = "google_chat_connector.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
