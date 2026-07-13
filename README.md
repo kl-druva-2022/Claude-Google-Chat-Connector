@@ -124,10 +124,26 @@ Keyword search here is a **client-side** scan (see the caveat below).
 
 ### 2. Install
 
+Pick whichever fits your setup — all provide the `google-chat-connector` command:
+
 ```bash
-git clone <this-repo>
-cd Claude-Google-Chat-Connector
+# From a local checkout
+git clone https://github.com/kl-druva-2022/google-chat-connector.git
+cd google-chat-connector
 pip install .
+
+# Or straight from GitHub
+pip install "git+https://github.com/kl-druva-2022/google-chat-connector.git"
+
+# Or isolated in its own venv (recommended for a CLI)
+pipx install "git+https://github.com/kl-druva-2022/google-chat-connector.git"
+```
+
+Verify it's installed and inspect the resolved configuration:
+
+```bash
+google-chat-connector version
+google-chat-connector config     # prints non-secret settings; never leaks secrets
 ```
 
 ### 3. Authorize (one time)
@@ -173,6 +189,30 @@ claude mcp add google-chat \
 
 ---
 
+## Configuration
+
+The self-hosted connector is configured entirely through `GOOGLE_CHAT_*`
+environment variables (set them in your shell, the Claude `env` block, or a
+container's environment). Secrets can be a **file path** or **inline JSON** —
+inline is handy for containers/hosted deploys where mounting a file is awkward.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `GOOGLE_CHAT_CREDENTIALS` | `credentials.json` | Path to the OAuth client secret JSON. |
+| `GOOGLE_CHAT_CREDENTIALS_JSON` | — | The client secret JSON itself, inline (overrides the path). |
+| `GOOGLE_CHAT_TOKEN` | `token.json` | Path to the cached user token JSON. |
+| `GOOGLE_CHAT_TOKEN_JSON` | — | The token JSON itself, inline (read-only; not written back). |
+| `GOOGLE_CHAT_SCOPES` | the 3 read-only scopes | Space-separated OAuth scopes. |
+| `GOOGLE_CHAT_OAUTH_PORT` | `0` (auto) | Local port for the one-time consent flow. |
+| `GOOGLE_CHAT_PAGE_SIZE` | `100` | Per-request Chat API page size. |
+| `GOOGLE_CHAT_MAX_SCAN` | `1000` | Cap on messages scanned by `search_messages`. |
+| `GOOGLE_CHAT_SERVER_NAME` | `google-chat` | MCP server name shown to clients. |
+
+Run `google-chat-connector config` to print the resolved settings (secret
+contents are never shown — only whether they're set and their source).
+
+---
+
 ## Security & privacy
 
 - All scopes are **read-only**; neither option can send or change messages.
@@ -186,9 +226,9 @@ pip install -e ".[dev]"
 pytest
 ```
 
-`src/google_chat_connector/formatting.py` holds the pure (network-free) helpers
-covered by the unit tests; `chat_client.py` wraps the Chat REST API and
-`server.py` defines the MCP tools.
+`config.py` resolves all settings from the environment, and it plus
+`formatting.py` hold the pure (network-free) helpers covered by the unit tests;
+`chat_client.py` wraps the Chat REST API and `server.py` defines the MCP tools.
 
 ## License
 

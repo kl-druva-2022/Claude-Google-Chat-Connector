@@ -11,6 +11,18 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Google Chat Connector contributors" }]
 keywords = ["claude", "mcp", "google-chat", "connector", "model-context-protocol"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Communications :: Chat",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = [
     "mcp>=1.2.0",
     "google-api-python-client>=2.120.0",
@@ -20,6 +32,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://github.com/kl-druva-2022/google-chat-connector"
+Repository = "https://github.com/kl-druva-2022/google-chat-connector"
+Issues = "https://github.com/kl-druva-2022/google-chat-connector/issues"
 
 [project.scripts]
 google-chat-connector = "google_chat_connector.__main__:main"
