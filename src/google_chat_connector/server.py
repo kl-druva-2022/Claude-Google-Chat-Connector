@@ -12,6 +12,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from .chat_client import GoogleChatClient
+from .config import load_settings
 from .formatting import (
     build_time_filter,
     message_matches,
@@ -19,12 +20,14 @@ from .formatting import (
     summarize_space,
 )
 
-mcp = FastMCP("google-chat")
+_settings = load_settings()
+mcp = FastMCP(_settings.server_name)
 _client = GoogleChatClient()
 
 # Guard rails so a broad search can't accidentally page through everything.
-_MAX_SCAN_DEFAULT = 1000
-_MESSAGE_PAGE = 100
+# Both are configurable via GOOGLE_CHAT_MAX_SCAN / GOOGLE_CHAT_PAGE_SIZE.
+_MAX_SCAN_DEFAULT = _settings.max_scan
+_MESSAGE_PAGE = _settings.page_size
 
 
 def _normalize_space_name(space: str) -> str:
