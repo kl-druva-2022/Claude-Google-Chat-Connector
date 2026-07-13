@@ -15,12 +15,40 @@ conversations, but it cannot post, edit, or delete anything.
 | `list_messages` | Read messages in a space/DM, newest-first, with an optional time window. |
 | `get_message` | Fetch the full content of one message. |
 | `list_members` | List members of a space (handy for resolving who said what). |
-| `search_messages` | Find messages whose text matches a query, across one space or all of them. |
+| `search_messages` | **Server-side** keyword search across all your spaces/DMs, as the authenticated user. |
+| `search_messages_local` | Client-side substring fallback for accounts that can't reach the hosted search. |
 
-> **Note on search:** the Google Chat API does not offer server-side full-text
-> search for end users, so `search_messages` scans recent messages (newest
-> first) and matches text client-side. Narrow it with a `space` and/or a
-> `start_time`/`end_time` window for faster, more relevant results.
+### Server-side search (`search_messages`)
+
+The Google Chat **REST** API has no full-text message search for end users — it
+can only filter by create time and thread. The real, permission-trimmed keyword
+search that runs *as the authenticated user* lives in Google's **hosted Chat MCP
+server** (`https://chatmcp.googleapis.com/mcp/v1`). This connector's
+`search_messages` tool delegates to that server, forwarding your OAuth token, so
+you get one connector with both curated review tools and true server-side search.
+
+`query` is a Google Chat search filter: free-text keywords, optionally combined
+with `AND` and operators such as:
+
+| Operator | Meaning |
+| --- | --- |
+| `is_unread()` | Only unread messages |
+| `has_link()` | Messages containing a link |
+| `attachment:*` | Messages with attachments |
+| `sender.name = "users/me"` | Messages you sent |
+| `annotations.user_mentions.user.name:"users/me"` | Messages that mention you |
+
+Examples: `tasks AND is_unread()`, `"quarterly planning"`, `budget AND has_link()`.
+
+> **Fallback:** if your account can't use the hosted server (e.g. some consumer
+> accounts), `search_messages_local` scans recent messages via REST and matches
+> text client-side. Narrow it with a `space` and/or a `start_time`/`end_time`
+> window.
+
+> **Alternative:** you can also add Google's hosted Chat MCP server to Claude
+> *directly* as a remote connector (URL `https://chatmcp.googleapis.com/mcp/v1`,
+> OAuth) instead of using this tool. This connector wraps it so you don't have to
+> manage a second connector, and so it sits alongside the curated review tools.
 
 ## Prerequisites
 
@@ -36,10 +64,13 @@ conversations, but it cannot post, edit, or delete anything.
    (APIs & Services → Library → "Google Chat API").
 3. Configure the **OAuth consent screen** (External or Internal). Add your
    account as a **test user** if the app is in "Testing".
-4. Add these **scopes** (all read-only):
+4. Add these **scopes** (all read-only). They match the scopes Google's hosted
+   Chat MCP server uses, so one token serves both the REST tools and server-side
+   search:
    - `https://www.googleapis.com/auth/chat.spaces.readonly`
    - `https://www.googleapis.com/auth/chat.messages.readonly`
    - `https://www.googleapis.com/auth/chat.memberships.readonly`
+   - `https://www.googleapis.com/auth/chat.users.readstate.readonly` (powers `is_unread()`)
 5. Create an **OAuth client ID** of type **Desktop app** and download the JSON.
    Save it somewhere safe, e.g. `~/.google-chat/credentials.json`.
 
@@ -65,6 +96,10 @@ google-chat-connector authorize
 A browser window opens for Google sign-in and consent. On success a
 `token.json` is written to `GOOGLE_CHAT_TOKEN` and refreshed automatically from
 then on.
+
+> **Upgrading from an earlier version?** The read-state scope was added for
+> server-side search. Delete your existing `token.json` and re-run `authorize`
+> so the new scope is granted.
 
 ## 4. Add the connector to Claude
 
@@ -120,7 +155,8 @@ claude mcp add google-chat \
 
 - "List my Google Chat direct messages."
 - "Show the last 10 messages in spaces/AAAAAAAAAAA."
-- "Search my Chat for messages about 'release notes' from the last week."
+- "Search my Chat for unread messages about release notes." → `search_messages("release notes AND is_unread()")`
+- "Find messages that mention me and have a link." → `search_messages('has_link() AND annotations.user_mentions.user.name:"users/me"')`
 - "Who's in the Engineering space?"
 
 ## Security & privacy
@@ -137,9 +173,10 @@ pip install -e ".[dev]"
 pytest
 ```
 
-`src/google_chat_connector/formatting.py` holds the pure (network-free) helpers
-covered by the unit tests; `chat_client.py` wraps the Chat REST API and
-`server.py` defines the MCP tools.
+`src/google_chat_connector/formatting.py` and the arg-builder in
+`hosted_search.py` hold the pure (network-free) helpers covered by the unit
+tests; `chat_client.py` wraps the Chat REST API, `hosted_search.py` is an MCP
+client to Google's hosted search server, and `server.py` defines the MCP tools.
 
 ## License
 

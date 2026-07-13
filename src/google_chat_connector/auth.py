@@ -16,10 +16,14 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 # Read-only scopes -- this connector never writes to Google Chat.
+# These match the scopes Google's hosted Chat MCP server uses, so the same
+# token works for both the REST review tools and server-side `search_messages`.
+# `chat.users.readstate.readonly` powers the `is_unread()` search operator.
 SCOPES = [
     "https://www.googleapis.com/auth/chat.spaces.readonly",
     "https://www.googleapis.com/auth/chat.messages.readonly",
     "https://www.googleapis.com/auth/chat.memberships.readonly",
+    "https://www.googleapis.com/auth/chat.users.readstate.readonly",
 ]
 
 DEFAULT_CREDENTIALS = "credentials.json"
