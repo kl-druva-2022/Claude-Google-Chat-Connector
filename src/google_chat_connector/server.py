@@ -164,12 +164,15 @@ def search_messages(
     end_time: str | None = None,
     max_scanned: int = _MAX_SCAN_DEFAULT,
 ) -> dict[str, Any]:
-    """Search message text across spaces and DMs.
+    """Client-side substring search across the user's spaces and DMs.
 
-    The Google Chat API has no server-side full-text search for end users, so
-    this scans recent messages (newest first) and returns those whose text
-    contains the query (case-insensitive). Narrow the scan with `space` and/or a
-    `start_time`/`end_time` window for faster, more relevant results.
+    Note: the Google Chat REST API has no server-side full-text search for end
+    users, so this scans recent messages (newest first) and matches text
+    client-side. For true server-side, permission-trimmed keyword search (with
+    operators like `is_unread()`), add Google's hosted Chat MCP server as a
+    separate connector — see the README ("Recommended: Google's hosted Chat
+    connector"). Narrow this scan with `space` and/or a `start_time`/`end_time`
+    window for faster, more relevant results.
 
     Args:
         query: Text to look for within message bodies.
