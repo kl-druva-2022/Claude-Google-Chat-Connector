@@ -1,11 +1,93 @@
 # Google Chat Connector for Claude
 
-A **Claude Connector** ([Model Context Protocol](https://modelcontextprotocol.io)
-server) that lets Claude **review and search your Google Chat direct messages and
-spaces**. It is strictly **read-only** — the connector can list and search your
-conversations, but it cannot post, edit, or delete anything.
+Connect Claude to **Google Chat** to **review and search your direct messages
+and spaces** — all **read-only** (nothing can post, edit, or delete).
 
-## What Claude can do with it
+There are two ways to do this. **We recommend the first.**
+
+| | Recommended: Google's hosted connector | Alternative: this self-hosted connector |
+| --- | --- | --- |
+| Server-side keyword search (`is_unread()`, mentions, etc.) | ✅ Yes, as the authenticated user | ⚠️ Client-side substring scan only |
+| Maintained by | Google | You |
+| Runs | Nothing to host | A local Python process |
+| Works on consumer (`@gmail.com`) accounts | ❌ Workspace only | ✅ (review tools; search is limited) |
+| Customizable tool surface | ❌ Google's fixed set | ✅ Fully |
+
+> **Why hosted?** True server-side search over Google Chat exists **only** in
+> Google's hosted Chat MCP server — the Chat REST API has no full-text message
+> search for end users. So if search matters to you, prefer the hosted connector.
+> Use the self-hosted option when you want a curated/locked-down tool surface, or
+> need the review tools on a non-Workspace account.
+
+---
+
+## Recommended: Google's hosted Chat connector
+
+Google publishes an official, OAuth-secured remote MCP server for Chat at
+`https://chatmcp.googleapis.com/mcp/v1`. You add it to Claude as a **custom
+connector**. Full details in Google's guide,
+[Configure the Chat MCP server](https://developers.google.com/workspace/chat/api/guides/configure-mcp-server).
+
+### Step 1 — Google Cloud setup
+
+In the [Google Cloud Console](https://console.cloud.google.com/):
+
+1. **OAuth consent screen** — Google Auth Platform → *Branding*. Set the audience
+   to **Internal** (recommended for a Workspace org) or **External**.
+2. **Scopes** — add these read-only scopes:
+   - `https://www.googleapis.com/auth/chat.spaces.readonly`
+   - `https://www.googleapis.com/auth/chat.messages.readonly`
+   - `https://www.googleapis.com/auth/chat.memberships.readonly`
+   - `https://www.googleapis.com/auth/chat.users.readstate.readonly` (powers `is_unread()`)
+3. **OAuth client** — Google Auth Platform → *Clients* → **Create client** →
+   **Web application**. Under *Authorized redirect URIs* add:
+   ```
+   https://claude.ai/api/mcp/auth_callback
+   ```
+   Create it, then copy the **Client ID** and **Client Secret**.
+4. **Enable the Chat API** — enable *Google Chat API*, then open its
+   **Configuration**. Turn **off** "Enable interactive features" (the MCP server
+   only reads/queries), and optionally set *Log errors to Logging*.
+
+### Step 2 — Add the connector in Claude
+
+In Claude (Pro/Max: **Settings → Connectors**; Team/Enterprise: **Organization
+settings → Connectors**):
+
+1. Click **+ Add custom connector**.
+2. **Name:** `Google Chat`
+3. **Remote MCP server URL:** `https://chatmcp.googleapis.com/mcp/v1`
+4. Open **Advanced settings** and paste your **OAuth Client ID** and **Client
+   Secret** from Step 1.
+5. Save, then **Connect** and complete the Google sign-in / consent.
+
+See Claude's help article
+[Get started with custom connectors using remote MCP](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+for plan-specific menu paths.
+
+### Using it
+
+Ask Claude things like:
+
+- "Search my Google Chat for unread messages about release notes."
+- "Find Chat messages that mention me and contain a link."
+- "Show my recent direct messages."
+
+The hosted `search_messages` tool accepts Google Chat's search filter language:
+free-text keywords, optionally combined with `AND` and operators such as
+`is_unread()`, `has_link()`, `attachment:*`, `sender.name = "users/me"`, and
+`annotations.user_mentions.user.name:"users/me"`. Results are permission-trimmed
+to what you can see, across every space you belong to.
+
+---
+
+## Alternative: self-hosted connector (this repo)
+
+A small local MCP server that exposes read-only Chat tools. Use it when you want
+a curated tool surface or need the review tools on a non-Workspace account.
+Keyword search here is a **client-side** scan (see the caveat below).
+
+### Tools
 
 | Tool | Description |
 | --- | --- |
@@ -14,67 +96,33 @@ conversations, but it cannot post, edit, or delete anything.
 | `get_space` | Details about a single space or DM. |
 | `list_messages` | Read messages in a space/DM, newest-first, with an optional time window. |
 | `get_message` | Fetch the full content of one message. |
-| `list_members` | List members of a space (handy for resolving who said what). |
-| `search_messages` | **Server-side** keyword search across all your spaces/DMs, as the authenticated user. |
-| `search_messages_local` | Client-side substring fallback for accounts that can't reach the hosted search. |
+| `list_members` | List members of a space. |
+| `search_messages` | Client-side substring search across one space or all of them. |
 
-### Server-side search (`search_messages`)
+> **Search caveat:** the Chat REST API has no server-side full-text search for
+> end users, so `search_messages` scans recent messages (newest first) and
+> matches text client-side. For real keyword search, use the hosted connector
+> above. Narrow the scan with a `space` and/or a `start_time`/`end_time` window.
 
-The Google Chat **REST** API has no full-text message search for end users — it
-can only filter by create time and thread. The real, permission-trimmed keyword
-search that runs *as the authenticated user* lives in Google's **hosted Chat MCP
-server** (`https://chatmcp.googleapis.com/mcp/v1`). This connector's
-`search_messages` tool delegates to that server, forwarding your OAuth token, so
-you get one connector with both curated review tools and true server-side search.
-
-`query` is a Google Chat search filter: free-text keywords, optionally combined
-with `AND` and operators such as:
-
-| Operator | Meaning |
-| --- | --- |
-| `is_unread()` | Only unread messages |
-| `has_link()` | Messages containing a link |
-| `attachment:*` | Messages with attachments |
-| `sender.name = "users/me"` | Messages you sent |
-| `annotations.user_mentions.user.name:"users/me"` | Messages that mention you |
-
-Examples: `tasks AND is_unread()`, `"quarterly planning"`, `budget AND has_link()`.
-
-> **Fallback:** if your account can't use the hosted server (e.g. some consumer
-> accounts), `search_messages_local` scans recent messages via REST and matches
-> text client-side. Narrow it with a `space` and/or a `start_time`/`end_time`
-> window.
-
-> **Alternative:** you can also add Google's hosted Chat MCP server to Claude
-> *directly* as a remote connector (URL `https://chatmcp.googleapis.com/mcp/v1`,
-> OAuth) instead of using this tool. This connector wraps it so you don't have to
-> manage a second connector, and so it sits alongside the curated review tools.
-
-## Prerequisites
+### Prerequisites
 
 - Python 3.10+
-- A Google account with access to Google Chat
-- A Google Cloud project where you can enable APIs
+- A Google account with Google Chat access
+- A Google Cloud project
 
-## 1. Enable the API and create OAuth credentials
+### 1. Enable the API and create OAuth credentials
 
-1. In the [Google Cloud Console](https://console.cloud.google.com/), create or
-   select a project.
-2. Enable the **Google Chat API**
-   (APIs & Services → Library → "Google Chat API").
-3. Configure the **OAuth consent screen** (External or Internal). Add your
-   account as a **test user** if the app is in "Testing".
-4. Add these **scopes** (all read-only). They match the scopes Google's hosted
-   Chat MCP server uses, so one token serves both the REST tools and server-side
-   search:
+1. Enable the **Google Chat API** in the [Google Cloud Console](https://console.cloud.google.com/).
+2. Configure the **OAuth consent screen** and add yourself as a **test user** if
+   the app is in "Testing".
+3. Add these read-only **scopes**:
    - `https://www.googleapis.com/auth/chat.spaces.readonly`
    - `https://www.googleapis.com/auth/chat.messages.readonly`
    - `https://www.googleapis.com/auth/chat.memberships.readonly`
-   - `https://www.googleapis.com/auth/chat.users.readstate.readonly` (powers `is_unread()`)
-5. Create an **OAuth client ID** of type **Desktop app** and download the JSON.
-   Save it somewhere safe, e.g. `~/.google-chat/credentials.json`.
+4. Create an **OAuth client ID** of type **Desktop app** and download the JSON,
+   e.g. to `~/.google-chat/credentials.json`.
 
-## 2. Install
+### 2. Install
 
 ```bash
 git clone <this-repo>
@@ -82,9 +130,7 @@ cd Claude-Google-Chat-Connector
 pip install .
 ```
 
-## 3. Authorize (one time)
-
-Point the connector at your downloaded client secret and sign in:
+### 3. Authorize (one time)
 
 ```bash
 export GOOGLE_CHAT_CREDENTIALS=~/.google-chat/credentials.json
@@ -93,20 +139,11 @@ export GOOGLE_CHAT_TOKEN=~/.google-chat/token.json
 google-chat-connector authorize
 ```
 
-A browser window opens for Google sign-in and consent. On success a
-`token.json` is written to `GOOGLE_CHAT_TOKEN` and refreshed automatically from
-then on.
+A browser opens for sign-in; on success a refreshable `token.json` is written.
 
-> **Upgrading from an earlier version?** The read-state scope was added for
-> server-side search. Delete your existing `token.json` and re-run `authorize`
-> so the new scope is granted.
+### 4. Add to Claude
 
-## 4. Add the connector to Claude
-
-### Claude Desktop
-
-Edit your `claude_desktop_config.json`
-(Settings → Developer → Edit Config) and add:
+**Claude Desktop** — edit `claude_desktop_config.json`:
 
 ```json
 {
@@ -122,27 +159,10 @@ Edit your `claude_desktop_config.json`
 }
 ```
 
-If `google-chat-connector` isn't on Claude Desktop's `PATH`, use the Python
-module form instead:
+If `google-chat-connector` isn't on Claude Desktop's `PATH`, use
+`"command": "python", "args": ["-m", "google_chat_connector"]` instead.
 
-```json
-{
-  "mcpServers": {
-    "google-chat": {
-      "command": "python",
-      "args": ["-m", "google_chat_connector"],
-      "env": {
-        "GOOGLE_CHAT_CREDENTIALS": "/absolute/path/to/credentials.json",
-        "GOOGLE_CHAT_TOKEN": "/absolute/path/to/token.json"
-      }
-    }
-  }
-}
-```
-
-Restart Claude Desktop. The Google Chat tools will appear in the connector list.
-
-### Claude Code
+**Claude Code**
 
 ```bash
 claude mcp add google-chat \
@@ -151,20 +171,13 @@ claude mcp add google-chat \
   -- google-chat-connector
 ```
 
-## Example prompts
-
-- "List my Google Chat direct messages."
-- "Show the last 10 messages in spaces/AAAAAAAAAAA."
-- "Search my Chat for unread messages about release notes." → `search_messages("release notes AND is_unread()")`
-- "Find messages that mention me and have a link." → `search_messages('has_link() AND annotations.user_mentions.user.name:"users/me"')`
-- "Who's in the Engineering space?"
+---
 
 ## Security & privacy
 
-- All scopes are **read-only**; the connector cannot send or change messages.
-- `credentials.json` and `token.json` are secrets — they are git-ignored and the
+- All scopes are **read-only**; neither option can send or change messages.
+- `credentials.json` / `token.json` are secrets — they are git-ignored, and the
   token file is written with `0600` permissions. Never commit them.
-- The connector only ever talks to Google's API and your local Claude client.
 
 ## Development
 
@@ -173,10 +186,9 @@ pip install -e ".[dev]"
 pytest
 ```
 
-`src/google_chat_connector/formatting.py` and the arg-builder in
-`hosted_search.py` hold the pure (network-free) helpers covered by the unit
-tests; `chat_client.py` wraps the Chat REST API, `hosted_search.py` is an MCP
-client to Google's hosted search server, and `server.py` defines the MCP tools.
+`src/google_chat_connector/formatting.py` holds the pure (network-free) helpers
+covered by the unit tests; `chat_client.py` wraps the Chat REST API and
+`server.py` defines the MCP tools.
 
 ## License
 

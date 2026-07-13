@@ -11,7 +11,6 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from . import hosted_search
 from .chat_client import GoogleChatClient
 from .formatting import (
     build_time_filter,
@@ -157,42 +156,7 @@ def list_members(space: str, limit: int = 100) -> dict[str, Any]:
 
 
 @mcp.tool()
-async def search_messages(
-    query: str,
-    page_size: int = 25,
-    page_token: str | None = None,
-) -> dict[str, Any]:
-    """Server-side full-text search across all your Google Chat spaces and DMs.
-
-    Runs as the authenticated user: results are permission-trimmed to messages
-    you can see, searched across every space you belong to. This delegates to
-    Google's hosted Chat MCP server (`search_messages`) — the only Google API
-    that offers true keyword search for end users (the Chat REST API cannot).
-
-    The `query` is a Google Chat search filter. It accepts free-text keywords and
-    can be combined (with `AND`) with operators such as:
-      - `is_unread()`                         — only unread messages
-      - `has_link()` / `attachment:*`         — messages with links / attachments
-      - `sender.name = "users/me"`            — messages you sent
-      - `annotations.user_mentions.user.name:"users/me"` — messages mentioning you
-
-    Examples:
-      - `tasks AND is_unread()`
-      - `"quarterly planning"`
-      - `budget AND has_link()`
-
-    Args:
-        query: Google Chat search filter (keywords and/or operators).
-        page_size: Maximum number of results to return.
-        page_token: Token from a previous response to fetch the next page.
-    """
-    return await hosted_search.search_messages(
-        query, page_size=page_size, page_token=page_token
-    )
-
-
-@mcp.tool()
-def search_messages_local(
+def search_messages(
     query: str,
     space: str | None = None,
     max_results: int = 20,
@@ -200,13 +164,15 @@ def search_messages_local(
     end_time: str | None = None,
     max_scanned: int = _MAX_SCAN_DEFAULT,
 ) -> dict[str, Any]:
-    """Client-side substring search — a fallback when hosted search is unavailable.
+    """Client-side substring search across the user's spaces and DMs.
 
-    Prefer `search_messages` (server-side). Use this only if your account can't
-    reach Google's hosted Chat MCP server (e.g. some consumer accounts). It scans
-    recent messages via the REST API (newest first) and returns those whose text
-    contains the query (case-insensitive). Narrow the scan with `space` and/or a
-    `start_time`/`end_time` window for faster, more relevant results.
+    Note: the Google Chat REST API has no server-side full-text search for end
+    users, so this scans recent messages (newest first) and matches text
+    client-side. For true server-side, permission-trimmed keyword search (with
+    operators like `is_unread()`), add Google's hosted Chat MCP server as a
+    separate connector — see the README ("Recommended: Google's hosted Chat
+    connector"). Narrow this scan with `space` and/or a `start_time`/`end_time`
+    window for faster, more relevant results.
 
     Args:
         query: Text to look for within message bodies.
